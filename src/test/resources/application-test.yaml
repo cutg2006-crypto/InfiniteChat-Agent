@@ -1,0 +1,57 @@
+# 测试专用配置：不连接任何真实中间件，也不引用真实密钥。
+# 由 InfiniteChatAgentApplicationTests 上的 @ActiveProfiles("test") 激活，
+# 覆盖 application.yaml 中 spring.profiles.active 指定的 prod 配置。
+spring:
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: "test-only-password"
+      ttl: 3600
+      timeout: 30000
+  mail:
+    username: "test-only@example.invalid"
+
+# 关掉需要真实 PostgreSQL 的 PgVectorEmbeddingStore，改由测试配置注入内存实现
+pgvector:
+  enabled: false
+  database: agent
+  host: localhost
+  port: 5432
+  user: test
+  password: "test-only-password"
+  table: agent_embedding
+
+# 关掉会连 bigmodel SSE 的 MCP 客户端，改由测试配置注入空客户端实例
+mcp:
+  enabled: false
+
+rag:
+  docs-path: src/main/resources/docs
+
+rags:
+  docs-path: src/main/resources/docs
+
+bigmodel:
+  api-key: "test-only-api-key"
+
+# 测试里用占位 key 构造模型对象（构造阶段不会发起网络请求）
+deepseek:
+  chat-model:
+    api-key: "test-only-api-key"
+    model-name: test-model
+    base-url: https://api.deepseek.com
+
+# 注意：这里刻意不配置 embedding-model.api-key，
+# 避免 DashScope starter 再创建一个真实的 EmbeddingModel bean 与测试桩冲突。
+langchain4j:
+  community:
+    dashscope:
+      embedding-model:
+        api-key: "test-only-api-key"
+      chat-model:
+        model-name: qwen-max
+        api-key: "test-only-api-key"
+      streaming-chat-model:
+        model-name: qwen-max
+        api-key: "test-only-api-key"

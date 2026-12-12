@@ -1,0 +1,10 @@
+# 现有 Dockerfile 只需要 JAR 和初始知识库。
+*
+!Dockerfile
+!target/
+!target/InfiniteChat-Agent-0.0.1-SNAPSHOT.jar
+!src/
+!src/main/
+!src/main/resources/
+!src/main/resources/docs/
+!src/main/resources/docs/*.md

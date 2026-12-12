@@ -1,0 +1,21 @@
+spring:
+  data:
+    redis:
+      host: "${SPRING_DATA_REDIS_HOST:127.0.0.1}"
+      port: 1008
+      password: "${SPRING_DATA_REDIS_PASSWORD:}"
+      ttl: 3600
+      timeout: 30000
+
+
+pgvector:
+  database: agent
+  host: "${PGVECTOR_HOST:127.0.0.1}"
+  port : 54329   # ParadeDB 容器(含 pg_search)，原 54328 是纯 pgvector:pg15 容器
+  user: "${PGVECTOR_USER:agent}"
+  password: "${PGVECTOR_PASSWORD:}"
+  table: agent_embedding
+
+rags:
+  docs-path: "${RAGS_DOCS_PATH:./src/main/resources/docs}"
+
