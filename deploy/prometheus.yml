@@ -1,0 +1,31 @@
+# Prometheus 的配置文件（挂进容器 /etc/prometheus/prometheus.yml）
+# 它不属于应用代码，但要跟着仓库走才可复现，所以放 deploy/ 下。
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # 场景 A：应用在本机 IDE / mvn spring-boot:run 里跑，默认 8080，无 context-path
+  #   端点是 /actuator/prometheus
+  - job_name: "infinitechat-agent-local"
+    metrics_path: "/actuator/prometheus"
+    static_configs:
+      - targets: ["host.docker.internal:8080"]
+        labels:
+          env: "local"
+
+  # 场景 B：应用也用 Dockerfile 跑起来（10010 + context-path=/api）
+  #   把上面那个 job 注释掉，启用下面这个；targets 换成容器名或宿主机 IP
+  #
+  # - job_name: "infinitechat-agent-docker"
+  #   metrics_path: "/api/actuator/prometheus"
+  #   static_configs:
+  #     - targets: ["host.docker.internal:10010"]
+  #       labels:
+  #         env: "docker"
+
+  # Prometheus 自己（可选，用来确认抓取链路是通的）
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]

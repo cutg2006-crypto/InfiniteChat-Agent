@@ -1,0 +1,47 @@
+# 本地可观测性栈：Prometheus（采集）+ Grafana（展示）
+# 用法：cd deploy && docker compose up -d
+#
+# 说明：
+#   - 你的应用跑在“宿主机”上（IDEA / mvn spring-boot:run），不在这个 compose 里。
+#   - Prometheus 通过 host.docker.internal 访问宿主机，Windows/macOS 的 Docker Desktop 原生支持；
+#     Linux 需要下面的 extra_hosts 把 host.docker.internal 映射到网关。
+
+services:
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: ic-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=15d"
+      - "--web.enable-lifecycle"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: ic-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      # 数据源 + 看板自动装配（不用手动点 UI）
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      # 直接挂你项目里的 dashboard.json 目录
+      - ../src/main/resources/jsons:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+volumes:
+  prometheus-data:
+  grafana-data:

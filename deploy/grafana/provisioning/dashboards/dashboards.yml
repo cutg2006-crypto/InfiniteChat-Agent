@@ -1,0 +1,15 @@
+# 让 Grafana 启动时自动加载 /var/lib/grafana/dashboards 下的所有 json
+# （compose 里已经把这个目录挂到 ../src/main/resources/jsons）
+
+apiVersion: 1
+
+providers:
+  - name: "infinitechat-agent"
+    orgId: 1
+    folder: "InfiniteChat"
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards

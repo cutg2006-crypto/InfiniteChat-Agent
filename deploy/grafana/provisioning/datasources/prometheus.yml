@@ -1,0 +1,16 @@
+# 自动创建数据源。
+# uid 特意写成 PBFA97CFB590B2093 —— dashboard.json 里的模板变量引用的就是这个 uid，
+# 不改 uid 的话导入看板后会显示 “Datasource not found”。
+
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    uid: PBFA97CFB590B2093
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: true
+    jsonData:
+      timeInterval: "15s"

@@ -89,6 +89,8 @@ public class AiModelMetricsCollector {
         Timer timer = responseTimersCache.computeIfAbsent(key, k ->
                 Timer.builder("ai_model_response_duration_seconds")
                         .description("AI模型响应时间")
+                        // 生成 _bucket 序列，看板的 P50/P90/P99 分位数面板需要它
+                        .publishPercentileHistogram()
                         .tag("user_id", userId)
                         .tag("session_id", sessionId)
                         .tag("model_name", modelName)
