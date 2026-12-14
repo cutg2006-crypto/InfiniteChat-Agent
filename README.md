@@ -1,6 +1,65 @@
 # InfiniteChat-Agent
 
-InfiniteChat-Agent 是一个基于 Spring Boot 和 LangChain4j 的知识库问答服务。它提供流式聊天、多轮对话、历史会话侧栏和在线语料录入，并将向量检索与 BM25 关键词检索结合起来，为模型提供参考资料。
+> 基于 Java 17 + Spring Boot + LangChain4j 的企业知识库问答 Agent：双路混合检索（向量 + BM25）→ RRF 融合 → rerank 精排，支持 Tool Calling / MCP、Agent Skills 渐进式加载、Redis 分布式会话记忆与 Ragas 评测闭环。
+
+![Java](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.5-6DB33F?logo=springboot&logoColor=white)
+![LangChain4j](https://img.shields.io/badge/LangChain4j-1.17-6E56CF)
+![ParadeDB](https://img.shields.io/badge/ParadeDB-pgvector%20%2B%20pg__search-4169E1)
+![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)
+![MCP](https://img.shields.io/badge/MCP-Supported-000000)
+![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)
+
+## 项目亮点
+
+- **两阶段混合检索**：同一张 ParadeDB 知识表上同时维护 `pgvector` 向量索引和 `pg_search` 中文 BM25 索引；双路召回后按 RRF（k=60）融合，再由 `qwen3-rerank` 精排并按相关性阈值过滤。对“语义相近但专有名词、版本号对不上”的查询比单路向量更稳。
+- **评测驱动迭代**：自建 181 题分层评测集（单跳 / 多跳 / 15 条负样本），用 Ragas 做离线评估。三轮检索迭代后 Hit@1 从 0.47 提升到 0.69、Hit@5 从 0.60 提升到 0.80，负样本 15/15 正确拒答，七项指标无回退。
+- **Agent Skills 渐进式披露**：启动时扫描 `skills/*/SKILL.md`，把技能名与描述作为 L1 清单常驻系统提示词；模型判断命中后，再通过 `loadSkill` 工具按需拉取 L2 正文。`kb-curator` 技能把“查重 → 规范化 → 文档与向量双写”的入库规程沉淀为可调用 SOP，知识库支持运行时增量更新。
+- **Tool Calling + MCP**：内置 RAG 检索、时间查询、邮件发送、技能加载工具，并通过 MCP 接入外部网页搜索；工具调用、会话记忆与检索链路统一由 LangChain4j `AiServices` 编排。
+- **Redis 分布式会话记忆**：按 `sessionId` 保存最近 20 条上下文，TTL 可配置；使用 STRING 存储模式，不依赖 RedisJSON 模块。
+- **可观测性**：Micrometer 采集请求数、成功率、Token 用量、响应耗时（P50/P90/P99），Actuator 暴露指标，配合 Prometheus 抓取与 Grafana 看板。
+- **工程化**：Docker 镜像、本地开发配置、部署文档与接口说明齐全。
+
+> 快速开始见 [本地运行](#本地运行)，接口说明见 [HTTP 接口](#http-接口)。
+
+## 系统架构
+
+```mermaid
+flowchart LR
+    Client["浏览器 / HTTP 客户端"] --> API["Spring MVC<br/>/chat · /streamChat · /insert · /eval/rag"]
+    API --> Agent["LangChain4j AiServices"]
+
+    Agent --> Prompt["System Prompt<br/>+ L1 技能清单"]
+    Agent --> Memory["Redis 会话记忆<br/>MessageWindowChatMemory"]
+    Agent --> Tools["Tools / MCP<br/>RAG · 时间 · 邮件 · loadSkill · 搜索"]
+    Agent --> Rerank["RerankingContentRetriever<br/>qwen3-rerank"]
+    Rerank --> Hybrid["HybridContentRetriever<br/>RRF（k=60）"]
+    Hybrid --> Vector["pgvector 向量召回"]
+    Hybrid --> BM25["pg_search 中文 BM25"]
+    Vector --> DB[("ParadeDB")]
+    BM25 --> DB
+
+    Agent --> LLM["DeepSeek / Qwen<br/>OpenAI 兼容 API"]
+    API --> Metrics["Micrometer → Prometheus → Grafana"]
+
+    Docs["Markdown 语料"] --> Loader["RagDataLoader<br/>三级标题切分 + 向量化"] --> DB
+```
+
+语料侧，`RagDataLoader` 启动时按 Markdown `###` 三级标题切块，超长片段降级为递归切分，向量化后写入 ParadeDB；`PgBm25IndexInitializer` 在同一张表上建立中文 BM25 索引。`/insert` 与 `kb-curator` 技能支持运行期增量写入。
+
+## 评测
+
+- 评测集：181 题分层 QA（单跳 / 多跳 / 负样本 15 条），用 Ragas 做离线评估。
+- 评测接口：`POST /eval/rag` 与线上共用同一条检索链路（`rerankingContentRetriever`），返回答案与本次命中的上下文，便于脚本化评测。
+- 三轮检索迭代结果：
+
+| 指标 | 基线（段落切分 + 单路向量） | 迭代后 |
+| --- | --- | --- |
+| Hit@1 | 0.47 | 0.69 |
+| Hit@5 | 0.60 | 0.80 |
+| 负样本拒答 | — | 15/15 |
+
+七项指标无一回退。
 
 ## 技术栈
 
@@ -92,6 +151,8 @@ java -jar target/InfiniteChat-Agent-0.0.1-SNAPSHOT.jar --spring.config.additiona
 
 ## Prometheus 与 Grafana
 
+> 想快速在本地体验：`cd deploy && docker compose up -d` 可启动 Prometheus + Grafana 并自动装配看板，说明见 [deploy/README.md](deploy/README.md)。
+
 `AiModelMonitorListener` 在模型调用的请求、响应和错误回调中向 Micrometer 写入指标。Actuator 提供 [本地指标端点](http://localhost:8080/actuator/prometheus)，Docker 默认路径是 `/api/actuator/prometheus`。
 
 | 指标 | 含义 |
@@ -162,4 +223,3 @@ sum by (model_name) (rate(ai_model_requests_total{job="infinitechat-agent",statu
 | [`front/chat.html`](src/main/resources/front/chat.html) | 浏览器聊天页 |
 | [`docs/`](src/main/resources/docs/) 与 [`skills/`](src/main/resources/skills/) | 初始知识库文档与技能定义 |
 | [`src/test/`](src/test/) | Spring 上下文测试及 `test` profile |
-
